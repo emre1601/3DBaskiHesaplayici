@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Baskı Maliyet ve Kâr Hesaplama</title>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+<style>
+  body {
+    background: #f2f4f7;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+  }
+  .card {
+    border: none;
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+  }
+  .card-header {
+    border-radius: 14px 14px 0 0 !important;
+    font-weight: 600;
+  }
+  .panel-item {
+    background: #fff;
+    border: 1px solid #e3e6ea;
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .panel-item.cost { border-left: 5px solid #dc3545; }
+  .panel-item.profit { border-left: 5px solid #198754; }
+  .badge-type { font-size: 0.75rem; }
+  .result-box {
+    background: #fff;
+    border-radius: 12px;
+    padding: 18px;
+    text-align: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  }
+  .result-box .value {
+    font-size: 1.6rem;
+    font-weight: 700;
+  }
+  .result-box .label {
+    color: #6c757d;
+    font-size: 0.85rem;
+  }
+  table.data-table th {
+    background: #343a40;
+    color: #fff;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+  table.data-table td {
+    vertical-align: middle;
+    font-size: 0.9rem;
+  }
+  .section-title {
+    font-weight: 700;
+    margin: 30px 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .empty-hint {
+    color: #adb5bd;
+    font-style: italic;
+    padding: 10px 0;
+  }
+</style>
+</head>
+<body>
+
+<div class="container py-4">
+  <div class="text-center mb-4">
+    <h2 class="fw-bold"><i class="fa-solid fa-cube text-primary"></i> 3D Baskı Maliyet ve Kâr Hesaplama</h2>
+    <p class="text-muted">Dilimleyici maliyetini gir, ürün adedini gir, istediğin kadar maliyet/kâr paneli ekle ve sonucu hesapla.</p>
+  </div>
+
+  <!-- TEMEL BİLGİLER -->
+  <div class="card mb-4">
+    <div class="card-header bg-primary text-white">
+      <i class="fa-solid fa-print"></i> Temel Baskı Bilgileri
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Dilimleyicideki Toplam Maliyet (₺)</label>
+          <div class="input-group">
+            <span class="input-group-text">₺</span>
+            <input type="number" id="sliceCost" class="form-control" placeholder="Örn: 45.50" step="0.01" min="0">
+          </div>
+          <small class="text-muted">Slicer programının verdiği, bu baskı işi için toplam (filament + elektrik vb.) maliyet.</small>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Bu Baskıdan Çıkan Ürün Adedi</label>
+          <div class="input-group">
+            <span class="input-group-text"><i class="fa-solid fa-box"></i></span>
+            <input type="number" id="unitCount" class="form-control" placeholder="Örn: 4" step="1" min="1">
+          </div>
+          <small class="text-muted">Tek baskıda kaç adet ürün bastıysan onu gir.</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL EKLEME -->
+  <div class="card mb-4">
+    <div class="card-header bg-dark text-white">
+      <i class="fa-solid fa-layer-group"></i> Ek Maliyet / Kâr Paneli Ekle
+    </div>
+    <div class="card-body">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Başlık</label>
+          <input type="text" id="panelTitle" class="form-control" placeholder="Örn: Kutulama Maliyeti">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Tür</label>
+          <select id="panelKind" class="form-select">
+            <option value="cost">Maliyet (Zarar/Gider)</option>
+            <option value="profit">Kâr (Getiri)</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Değer Tipi</label>
+          <select id="panelValueType" class="form-select">
+            <option value="percent">Yüzde (%)</option>
+            <option value="fixed">Birim Başına Sabit Tutar (₺)</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label fw-semibold">Değer</label>
+          <input type="number" id="panelValue" class="form-control" placeholder="Örn: 10" step="0.01">
+        </div>
+        <div class="col-md-1 d-grid">
+          <button class="btn btn-primary" id="panelSubmitBtn" onclick="addPanel()"><i class="fa-solid fa-plus"></i></button>
+        </div>
+      </div>
+      <div id="editHint" class="alert alert-warning py-2 px-3 mt-3 d-flex justify-content-between align-items-center" style="display:none;">
+        <span><i class="fa-solid fa-pen"></i> Şu anda bir paneli düzenliyorsun. Değerleri güncelleyip "Güncelle" butonuna bas.</span>
+        <button class="btn btn-sm btn-outline-secondary" onclick="cancelEdit()">Vazgeç</button>
+      </div>
+      <small class="text-muted d-block mt-2">
+        <i class="fa-solid fa-circle-info"></i>
+        Yüzde seçersen, girilen dilimleyici toplam maliyeti üzerinden hesaplanır. Sabit tutar seçersen, girdiğin değer <strong>ürün başına (birim)</strong> kabul edilir ve toplam adetle çarpılır.
+      </small>
+
+      <div id="panelList" class="mt-3"></div>
+    </div>
+  </div>
+
+  <div class="text-center mb-4">
+    <button class="btn btn-success btn-lg px-5" onclick="calculate()">
+      <i class="fa-solid fa-calculator"></i> Hesapla
+    </button>
+  </div>
+
+  <!-- ÖZET SONUÇLAR -->
+  <div id="summarySection" style="display:none;">
+    <div class="section-title text-primary"><i class="fa-solid fa-chart-simple"></i> Genel Özet</div>
+    <div class="row g-3 mb-4">
+      <div class="col-md-3 col-6">
+        <div class="result-box">
+          <div class="label">Toplam Maliyet</div>
+          <div class="value text-danger" id="sumTotalCost">₺0</div>
+        </div>
+      </div>
+      <div class="col-md-3 col-6">
+        <div class="result-box">
+          <div class="label">Birim Maliyet</div>
+          <div class="value text-danger" id="sumUnitCost">₺0</div>
+        </div>
+      </div>
+      <div class="col-md-3 col-6">
+        <div class="result-box">
+          <div class="label">Toplam Kâr</div>
+          <div class="value text-success" id="sumTotalProfit">₺0</div>
+        </div>
+      </div>
+      <div class="col-md-3 col-6">
+        <div class="result-box">
+          <div class="label">Birim Kâr</div>
+          <div class="value text-success" id="sumUnitProfit">₺0</div>
+        </div>
+      </div>
+    </div>
+    <div class="row g-3 mb-4">
+      <div class="col-md-6">
+        <div class="result-box" style="background:#e7f1ff;">
+          <div class="label">Önerilen Toplam Satış Fiyatı</div>
+          <div class="value text-primary" id="sumTotalPrice">₺0</div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="result-box" style="background:#e7f1ff;">
+          <div class="label">Önerilen Birim Satış Fiyatı</div>
+          <div class="value text-primary" id="sumUnitPrice">₺0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MALİYET TABLOSU -->
+    <div class="section-title text-danger"><i class="fa-solid fa-money-bill-trend-up"></i> Maliyet Tablosu</div>
+    <div class="table-responsive mb-4">
+      <table class="table table-bordered data-table bg-white">
+        <thead>
+          <tr>
+            <th>Kalem</th>
+            <th>Tür</th>
+            <th>Girilen Değer</th>
+            <th>Toplam Maliyet (₺)</th>
+            <th>Birim Maliyet (₺)</th>
+          </tr>
+        </thead>
+        <tbody id="costTableBody"></tbody>
+        <tfoot>
+          <tr class="table-danger fw-bold">
+            <td colspan="3">TOPLAM MALİYET</td>
+            <td id="costTableTotal">₺0</td>
+            <td id="costTableUnitTotal">₺0</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <!-- KAR TABLOSU -->
+    <div class="section-title text-success"><i class="fa-solid fa-sack-dollar"></i> Kâr Tablosu</div>
+    <div class="table-responsive mb-5">
+      <table class="table table-bordered data-table bg-white">
+        <thead>
+          <tr>
+            <th>Kalem</th>
+            <th>Tür</th>
+            <th>Girilen Değer</th>
+            <th>Toplam Kâr (₺)</th>
+            <th>Birim Kâr (₺)</th>
+          </tr>
+        </thead>
+        <tbody id="profitTableBody"></tbody>
+        <tfoot>
+          <tr class="table-success fw-bold">
+            <td colspan="3">TOPLAM KÂR</td>
+            <td id="profitTableTotal">₺0</td>
+            <td id="profitTableUnitTotal">₺0</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let panels = []; // { id, title, kind: 'cost'|'profit', valueType: 'percent'|'fixed', value }
+let panelIdCounter = 0;
+let editingId = null; // panel id currently being edited, or null
+
+function addPanel() {
+  const title = document.getElementById('panelTitle').value.trim();
+  const kind = document.getElementById('panelKind').value;
+  const valueType = document.getElementById('panelValueType').value;
+  const value = parseFloat(document.getElementById('panelValue').value);
+
+  if (!title) { alert('Lütfen panel için bir başlık gir.'); return; }
+  if (isNaN(value)) { alert('Lütfen geçerli bir değer gir.'); return; }
+
+  if (editingId !== null) {
+    // Güncelleme modu: mevcut paneli bul ve değerlerini değiştir
+    const panel = panels.find(p => p.id === editingId);
+    if (panel) {
+      panel.title = title;
+      panel.kind = kind;
+      panel.valueType = valueType;
+      panel.value = value;
+    }
+    cancelEdit();
+  } else {
+    // Yeni panel ekleme modu
+    panels.push({
+      id: panelIdCounter++,
+      title,
+      kind,
+      valueType,
+      value
+    });
+    document.getElementById('panelTitle').value = '';
+    document.getElementById('panelValue').value = '';
+  }
+
+  renderPanelList();
+}
+
+function editPanel(id) {
+  const panel = panels.find(p => p.id === id);
+  if (!panel) return;
+
+  editingId = id;
+  document.getElementById('panelTitle').value = panel.title;
+  document.getElementById('panelKind').value = panel.kind;
+  document.getElementById('panelValueType').value = panel.valueType;
+  document.getElementById('panelValue').value = panel.value;
+
+  const btn = document.getElementById('panelSubmitBtn');
+  btn.innerHTML = '<i class="fa-solid fa-check"></i>';
+  btn.classList.remove('btn-primary');
+  btn.classList.add('btn-warning');
+
+  document.getElementById('editHint').style.display = 'flex';
+  document.getElementById('panelTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.getElementById('panelTitle').focus();
+}
+
+function cancelEdit() {
+  editingId = null;
+  document.getElementById('panelTitle').value = '';
+  document.getElementById('panelValue').value = '';
+  document.getElementById('panelKind').value = 'cost';
+  document.getElementById('panelValueType').value = 'percent';
+
+  const btn = document.getElementById('panelSubmitBtn');
+  btn.innerHTML = '<i class="fa-solid fa-plus"></i>';
+  btn.classList.remove('btn-warning');
+  btn.classList.add('btn-primary');
+
+  document.getElementById('editHint').style.display = 'none';
+}
+
+function removePanel(id) {
+  panels = panels.filter(p => p.id !== id);
+  if (editingId === id) cancelEdit();
+  renderPanelList();
+}
+
+function renderPanelList() {
+  const list = document.getElementById('panelList');
+  if (panels.length === 0) {
+    list.innerHTML = '<div class="empty-hint">Henüz panel eklenmedi. Yukarıdan başlık, tür ve değer girip "+" ile ekleyebilirsin.</div>';
+    return;
+  }
+  list.innerHTML = panels.map(p => {
+    const kindLabel = p.kind === 'cost' ? 'Maliyet' : 'Kâr';
+    const kindBadge = p.kind === 'cost' ? 'bg-danger' : 'bg-success';
+    const valueLabel = p.valueType === 'percent' ? `%${p.value}` : `₺${p.value.toFixed(2)} / birim`;
+    return `
+      <div class="panel-item ${p.kind}">
+        <div>
+          <strong>${escapeHtml(p.title)}</strong>
+          <span class="badge ${kindBadge} badge-type ms-2">${kindLabel}</span>
+          <span class="text-muted ms-2">${valueLabel}</span>
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-sm btn-outline-primary" onclick="editPanel(${p.id})">
+            <i class="fa-solid fa-pen"></i>
+          </button>
+          <button class="btn btn-sm btn-outline-danger" onclick="removePanel(${p.id})">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function formatMoney(n) {
+  return '₺' + n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function calculate() {
+  const sliceCost = parseFloat(document.getElementById('sliceCost').value);
+  const unitCount = parseInt(document.getElementById('unitCount').value);
+
+  if (isNaN(sliceCost) || sliceCost < 0) { alert('Lütfen geçerli bir dilimleyici maliyeti gir.'); return; }
+  if (isNaN(unitCount) || unitCount <= 0) { alert('Lütfen geçerli bir ürün adedi gir.'); return; }
+
+  const baseUnitCost = sliceCost / unitCount;
+
+  // Maliyet tablosu satırları (baz maliyet + cost panelleri)
+  const costRows = [];
+  costRows.push({
+    title: 'Dilimleyici (Baz) Maliyeti',
+    kindLabel: 'Baz Maliyet',
+    valueLabel: '—',
+    total: sliceCost,
+    unit: baseUnitCost
+  });
+
+  let totalCost = sliceCost;
+  let totalProfit = 0;
+  const profitRows = [];
+
+  panels.forEach(p => {
+    let total;
+    if (p.valueType === 'percent') {
+      total = sliceCost * (p.value / 100);
+    } else {
+      total = p.value * unitCount;
+    }
+    const unit = total / unitCount;
+    const valueLabel = p.valueType === 'percent' ? `%${p.value} (baz maliyet üzerinden)` : `₺${p.value.toFixed(2)} / birim`;
+
+    if (p.kind === 'cost') {
+      totalCost += total;
+      costRows.push({
+        title: p.title,
+        kindLabel: 'Ek Maliyet',
+        valueLabel,
+        total,
+        unit
+      });
+    } else {
+      totalProfit += total;
+      profitRows.push({
+        title: p.title,
+        kindLabel: 'Kâr',
+        valueLabel,
+        total,
+        unit
+      });
+    }
+  });
+
+  const totalPrice = totalCost + totalProfit;
+  const unitPrice = totalPrice / unitCount;
+  const unitCostFinal = totalCost / unitCount;
+  const unitProfitFinal = totalProfit / unitCount;
+
+  // Özet
+  document.getElementById('sumTotalCost').textContent = formatMoney(totalCost);
+  document.getElementById('sumUnitCost').textContent = formatMoney(unitCostFinal);
+  document.getElementById('sumTotalProfit').textContent = formatMoney(totalProfit);
+  document.getElementById('sumUnitProfit').textContent = formatMoney(unitProfitFinal);
+  document.getElementById('sumTotalPrice').textContent = formatMoney(totalPrice);
+  document.getElementById('sumUnitPrice').textContent = formatMoney(unitPrice);
+
+  // Maliyet tablosu
+  document.getElementById('costTableBody').innerHTML = costRows.map(r => `
+    <tr>
+      <td>${escapeHtml(r.title)}</td>
+      <td><span class="badge bg-danger">${r.kindLabel}</span></td>
+      <td>${r.valueLabel}</td>
+      <td>${formatMoney(r.total)}</td>
+      <td>${formatMoney(r.unit)}</td>
+    </tr>
+  `).join('');
+  document.getElementById('costTableTotal').textContent = formatMoney(totalCost);
+  document.getElementById('costTableUnitTotal').textContent = formatMoney(unitCostFinal);
+
+  // Kâr tablosu
+  if (profitRows.length === 0) {
+    document.getElementById('profitTableBody').innerHTML = `<tr><td colspan="5" class="empty-hint text-center">Henüz kâr paneli eklenmedi.</td></tr>`;
+  } else {
+    document.getElementById('profitTableBody').innerHTML = profitRows.map(r => `
+      <tr>
+        <td>${escapeHtml(r.title)}</td>
+        <td><span class="badge bg-success">${r.kindLabel}</span></td>
+        <td>${r.valueLabel}</td>
+        <td>${formatMoney(r.total)}</td>
+        <td>${formatMoney(r.unit)}</td>
+      </tr>
+    `).join('');
+  }
+  document.getElementById('profitTableTotal').textContent = formatMoney(totalProfit);
+  document.getElementById('profitTableUnitTotal').textContent = formatMoney(unitProfitFinal);
+
+  document.getElementById('summarySection').style.display = 'block';
+  document.getElementById('summarySection').scrollIntoView({ behavior: 'smooth' });
+}
+
+renderPanelList();
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
